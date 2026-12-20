@@ -14,13 +14,11 @@ st.set_page_config(
 )
 
 st.title("🔬 Particle Lab")
-st.markdown(
-    "### 구형 공간 속 입자의 이동 경로와 통과 빈도 분석"
-)
+st.markdown("### Classical Mechanics × Quantum Mechanics")
 
 st.write(
-    "구형 공간 안에서 입자가 이동하고 벽면에 반사되는 과정을 "
-    "시뮬레이션합니다."
+    "구형 공간 속 고전적 입자의 이동 경로와 "
+    "양자역학적 확률 분포를 비교합니다."
 )
 
 # =====================================
@@ -35,8 +33,8 @@ R = st.sidebar.slider(
 )
 
 N = st.sidebar.slider(
-    "입자 수",
-    1, 100, 20
+    "고전적 입자 수",
+    1, 100, 50
 )
 
 steps = st.sidebar.slider(
@@ -54,13 +52,19 @@ bins = st.sidebar.slider(
     20, 100, 50
 )
 
+# 양자 상태
+n = st.sidebar.slider(
+    "양자 상태 n",
+    1, 5, 1
+)
+
 seed = st.sidebar.number_input(
     "난수 시드",
     0, 10000, 42
 )
 
 # =====================================
-# 3. 입자 시뮬레이션
+# 3. 고전적 입자 시뮬레이션
 # =====================================
 
 def simulate(R, N, steps, dt, seed):
@@ -72,14 +76,14 @@ def simulate(R, N, steps, dt, seed):
 
     for particle in range(N):
 
-        # 초기 위치를 구 내부에서 무작위로 설정
+        # 초기 위치
         direction = rng.normal(size=3)
         direction /= np.linalg.norm(direction)
 
         radius = R * rng.random() ** (1/3)
         pos = direction * radius
 
-        # 초기 속도 방향
+        # 초기 속도
         vel = rng.normal(size=3)
         vel /= np.linalg.norm(vel)
 
@@ -89,7 +93,6 @@ def simulate(R, N, steps, dt, seed):
 
             new_pos = pos + vel * dt
 
-            # 구형 벽면 충돌 확인
             if np.dot(new_pos, new_pos) > R**2:
 
                 a = np.dot(vel, vel)
@@ -106,19 +109,15 @@ def simulate(R, N, steps, dt, seed):
                     collision_time, 0, dt
                 )
 
-                # 정확한 충돌 위치
                 hit = pos + vel * collision_time
 
-                # 벽면 법선 벡터
                 normal = hit / R
 
-                # 탄성 반사
                 vel = (
                     vel
                     - 2 * np.dot(vel, normal) * normal
                 )
 
-                # 남은 시간만큼 이동
                 remaining = dt - collision_time
 
                 pos = hit + vel * remaining
@@ -137,12 +136,46 @@ def simulate(R, N, steps, dt, seed):
 
 
 # =====================================
-# 4. 시뮬레이션 실행
+# 4. 슈뢰딩거 방정식의 구형 공간 해
+# =====================================
+
+def quantum_state(R, n):
+
+    # 중심에서 벽까지의 거리
+    r = np.linspace(0, R, 1000)
+
+    # 파동함수
+    psi = np.zeros_like(r)
+
+    A = 1 / np.sqrt(2 * np.pi * R)
+
+    # r=0에서의 극한값
+    psi[0] = A * n * np.pi / R
+
+    # r이 0보다 큰 영역
+    psi[1:] = (
+        A * np.sin(n * np.pi * r[1:] / R)
+        / r[1:]
+    )
+
+    # 확률 밀도
+    probability_density = np.abs(psi)**2
+
+    # 반지름별 확률 분포
+    radial_probability = (
+        4 * np.pi * r**2 * probability_density
+    )
+
+    return r, psi, probability_density, radial_probability
+
+
+# =====================================
+# 5. 시뮬레이션 실행
 # =====================================
 
 if st.button("🚀 시뮬레이션 실행", type="primary"):
 
-    with st.spinner("입자의 이동 경로를 계산하고 있습니다..."):
+    with st.spinner("입자의 경로를 계산하고 있습니다..."):
 
         trajectories, points = simulate(
             R, N, steps, dt, seed
@@ -150,32 +183,30 @@ if st.button("🚀 시뮬레이션 실행", type="primary"):
 
         st.session_state["trajectories"] = trajectories
         st.session_state["points"] = points
-        st.session_state["R"] = R
+        st.session_state["run_R"] = R
+        st.session_state["run_N"] = N
+        st.session_state["run_steps"] = steps
 
 # =====================================
-# 5. 결과 표시
+# 6. 고전역학 결과
 # =====================================
 
 if "points" in st.session_state:
 
-    trajectories = st.session_state["trajectories"]
     points = st.session_state["points"]
-    R = st.session_state["R"]
+    trajectories = st.session_state["trajectories"]
+    run_R = st.session_state["run_R"]
 
-    # ---------------------------------
-    # 3D 이동 경로
-    # ---------------------------------
-
-    st.header("① 입자의 3차원 이동 경로")
+    st.header("① 고전역학: 입자의 이동 경로")
 
     fig = go.Figure()
 
     u = np.linspace(0, 2*np.pi, 40)
     v = np.linspace(0, np.pi, 30)
 
-    x = R * np.outer(np.cos(u), np.sin(v))
-    y = R * np.outer(np.sin(u), np.sin(v))
-    z = R * np.outer(np.ones_like(u), np.cos(v))
+    x = run_R * np.outer(np.cos(u), np.sin(v))
+    y = run_R * np.outer(np.sin(u), np.sin(v))
+    z = run_R * np.outer(np.ones_like(u), np.cos(v))
 
     fig.add_trace(go.Surface(
         x=x,
@@ -183,8 +214,7 @@ if "points" in st.session_state:
         z=z,
         opacity=0.12,
         showscale=False,
-        colorscale="Blues",
-        name="구형 벽"
+        colorscale="Blues"
     ))
 
     for path in trajectories:
@@ -199,7 +229,7 @@ if "points" in st.session_state:
         ))
 
     fig.update_layout(
-        height=650,
+        height=600,
         scene=dict(
             xaxis_title="X",
             yaxis_title="Y",
@@ -208,136 +238,210 @@ if "points" in st.session_state:
         )
     )
 
-    st.plotly_chart(
-        fig,
-        use_container_width=True
+    st.plotly_chart(fig, use_container_width=True)
+
+    # =================================
+    # 7. 고전적 반지름별 통과 빈도
+    # =================================
+
+    st.header("② 고전역학: 반지름별 통과 빈도")
+
+    classical_r = np.linalg.norm(points, axis=1)
+
+    radial_bins = np.linspace(0, run_R, 51)
+
+    counts, edges = np.histogram(
+        classical_r,
+        bins=radial_bins
     )
 
-    # ---------------------------------
-    # 2D 통과 빈도 히트맵
-    # ---------------------------------
+    dr = edges[1] - edges[0]
 
-    st.header("② 2차원 통과 빈도 분포")
-
-    heat, xedges, yedges = np.histogram2d(
-        points[:, 0],
-        points[:, 1],
-        bins=bins,
-        range=[[-R, R], [-R, R]]
+    classical_distribution = (
+        counts / (counts.sum() * dr)
     )
 
-    xcenters = (xedges[:-1] + xedges[1:]) / 2
-    ycenters = (yedges[:-1] + yedges[1:]) / 2
+    radial_centers = (
+        edges[:-1] + edges[1:]
+    ) / 2
 
-    xx, yy = np.meshgrid(
-        xcenters,
-        ycenters
+    # =================================
+    # 8. 양자역학적 확률 밀도
+    # =================================
+
+    st.header("③ 양자역학: 전자의 확률 분포")
+
+    r, psi, density, radial_probability = quantum_state(
+        run_R, n
     )
 
-    outside = xx**2 + yy**2 > R**2
+    col1, col2 = st.columns(2)
 
-    heat = heat.T
-    heat[outside] = np.nan
+    with col1:
 
-    heat_fig = go.Figure(
+        st.subheader("파동함수")
+
+        wave_fig = go.Figure()
+
+        wave_fig.add_trace(go.Scatter(
+            x=r,
+            y=psi,
+            mode="lines",
+            name="파동함수"
+        ))
+
+        wave_fig.update_layout(
+            xaxis_title="중심으로부터의 거리 r",
+            yaxis_title="파동함수 ψ",
+            height=400
+        )
+
+        st.plotly_chart(
+            wave_fig,
+            use_container_width=True
+        )
+
+    with col2:
+
+        st.subheader("확률 밀도")
+
+        density_fig = go.Figure()
+
+        density_fig.add_trace(go.Scatter(
+            x=r,
+            y=density,
+            mode="lines",
+            name="확률 밀도"
+        ))
+
+        density_fig.update_layout(
+            xaxis_title="중심으로부터의 거리 r",
+            yaxis_title="|ψ|²",
+            height=400
+        )
+
+        st.plotly_chart(
+            density_fig,
+            use_container_width=True
+        )
+
+    # =================================
+    # 9. 3차원 확률 분포 단면
+    # =================================
+
+    st.subheader("구형 공간의 확률 밀도 단면")
+
+    axis = np.linspace(-run_R, run_R, 100)
+
+    X, Y = np.meshgrid(axis, axis)
+
+    radius_grid = np.sqrt(X**2 + Y**2)
+
+    A = 1 / np.sqrt(2 * np.pi * run_R)
+
+    psi_grid = np.zeros_like(radius_grid)
+
+    mask = radius_grid > 1e-10
+
+    psi_grid[~mask] = A * n * np.pi / run_R
+
+    psi_grid[mask] = (
+        A * np.sin(
+            n * np.pi * radius_grid[mask] / run_R
+        ) / radius_grid[mask]
+    )
+
+    density_grid = psi_grid**2
+
+    density_grid[radius_grid > run_R] = np.nan
+
+    quantum_fig = go.Figure(
         data=go.Heatmap(
-            x=xcenters,
-            y=ycenters,
-            z=heat,
-            colorscale="Hot",
-            colorbar=dict(title="통과 횟수")
+            x=axis,
+            y=axis,
+            z=density_grid,
+            colorscale="Viridis",
+            colorbar=dict(title="확률 밀도")
         )
     )
 
-    heat_fig.update_layout(
-        height=550,
+    quantum_fig.update_layout(
         xaxis_title="X",
         yaxis_title="Y",
         yaxis=dict(
             scaleanchor="x",
             scaleratio=1
-        )
+        ),
+        height=550
     )
 
     st.plotly_chart(
-        heat_fig,
+        quantum_fig,
         use_container_width=True
     )
 
-    # ---------------------------------
-    # 3D 통과 빈도 분석
-    # ---------------------------------
+    # =================================
+    # 10. 고전역학과 양자역학 비교
+    # =================================
 
-    st.header("③ 3차원 공간 통과 빈도")
+    st.header("④ 고전역학과 양자역학 비교")
 
-    heat3d, edges = np.histogramdd(
-        points,
-        bins=(20, 20, 20),
-        range=[
-            [-R, R],
-            [-R, R],
-            [-R, R]
-        ]
+    comparison = go.Figure()
+
+    comparison.add_trace(go.Scatter(
+        x=radial_centers,
+        y=classical_distribution,
+        mode="lines",
+        name="고전적 통과 빈도"
+    ))
+
+    comparison.add_trace(go.Scatter(
+        x=r,
+        y=radial_probability,
+        mode="lines",
+        name="양자역학적 반지름별 확률"
+    ))
+
+    comparison.update_layout(
+        title="반지름에 따른 입자 분포 비교",
+        xaxis_title="중심으로부터의 거리 r",
+        yaxis_title="반지름별 확률 분포",
+        height=500
     )
 
-    centers = [
-        (edge[:-1] + edge[1:]) / 2
-        for edge in edges
-    ]
-
-    xx, yy, zz = np.meshgrid(
-        *centers,
-        indexing="ij"
+    st.plotly_chart(
+        comparison,
+        use_container_width=True
     )
 
-    inside = (
-        xx**2 + yy**2 + zz**2 <= R**2
+    # =================================
+    # 11. 에너지 계산
+    # =================================
+
+    st.header("⑤ 양자 상태의 에너지")
+
+    st.write(
+        "구형 무한 퍼텐셜 우물의 구면대칭 상태에서 "
+        "에너지 고유값은 다음과 같습니다."
     )
 
-    heat3d[~inside] = 0
-
-    top_indices = np.unravel_index(
-        np.argsort(heat3d.ravel())[-5:][::-1],
-        heat3d.shape
+    st.latex(
+        r"E_n = \frac{\hbar^2 n^2 \pi^2}{2mR^2}"
     )
 
-    st.write("통과 빈도가 높은 위치 TOP 5")
-
-    for i in range(5):
-
-        ix, iy, iz = [
-            idx[i] for idx in top_indices
-        ]
-
-        st.write(
-            f"{i+1}위 | "
-            f"X: {centers[0][ix]:.2f}, "
-            f"Y: {centers[1][iy]:.2f}, "
-            f"Z: {centers[2][iz]:.2f} | "
-            f"통과 횟수: "
-            f"{int(heat3d[ix, iy, iz])}"
-        )
-
-    # ---------------------------------
-    # 실험 정보
-    # ---------------------------------
-
-    st.header("④ 실험 정보")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("입자 수", N)
-    col2.metric("기록된 위치 수", len(points))
-    col3.metric("이동 단계 수", steps)
+    st.metric(
+        "에너지 비율 (Eₙ / E₁)",
+        f"{n**2}"
+    )
 
     st.info(
-        "현재 결과는 고전적인 입자의 통과 빈도입니다. "
-        "양자역학적 확률 밀도와는 구분해야 합니다."
+        "현재 양자역학 계산은 구형 무한 퍼텐셜 우물의 "
+        "구면대칭 상태(l=0)에 대한 해석적 해입니다. "
+        "고전적 통과 빈도와 양자 확률은 서로 다른 물리량입니다."
     )
 
 else:
 
     st.info(
-        "왼쪽에서 실험 조건을 설정하고 "
-        "시뮬레이션 실행 버튼을 눌러 주세요."
+        "왼쪽에서 조건을 설정하고 시뮬레이션 실행을 눌러 주세요."
     )
