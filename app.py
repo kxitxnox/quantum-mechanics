@@ -48,21 +48,26 @@ r = np.linspace(0, R, 400)
 
 psi = np.zeros_like(r)
 
-psi[0] = n * np.pi / (R * np.sqrt(2 * np.pi * R))
+# r=0에서의 극한값
+psi[0] = (
+    n * np.pi /
+    (R * np.sqrt(2 * np.pi * R))
+)
 
+# r>0에서 파동함수 계산
 psi[1:] = (
     1 / np.sqrt(2 * np.pi * R)
     * np.sin(n * np.pi * r[1:] / R)
     / r[1:]
 )
 
+# 위치별 확률 밀도
 probability_density = np.abs(psi) ** 2
 
+# 반지름별 확률 분포
 radial_probability = (
     4 * np.pi * r**2 * probability_density
 )
-
-energy_ratios = np.array([1, 4, 9, 16, 25])
 
 # ==========================================
 # 4. 시뮬레이션 정보
@@ -70,16 +75,13 @@ energy_ratios = np.array([1, 4, 9, 16, 25])
 
 st.header("1. 시뮬레이션 정보")
 
-col1, col2, col3 = st.columns(3)
+col1, col2 = st.columns(2)
 
 with col1:
     st.metric("구의 반지름 R", R)
 
 with col2:
     st.metric("양자 상태 n", n)
-
-with col3:
-    st.metric("에너지 비율", n**2)
 
 st.latex(
     r"V(r)=\begin{cases}"
@@ -100,7 +102,9 @@ st.write(
 st.divider()
 st.header("2. 위치별 확률 밀도")
 
-st.latex(r"P(r)=|\psi_n(r)|^2")
+st.latex(
+    r"P(r)=|\psi_n(r)|^2"
+)
 
 fig1 = go.Figure()
 
@@ -187,7 +191,8 @@ psi_2d = np.zeros_like(radius_inside)
 center = radius_inside == 0
 
 psi_2d[center] = (
-    n * np.pi / (R * np.sqrt(2 * np.pi * R))
+    n * np.pi /
+    (R * np.sqrt(2 * np.pi * R))
 )
 
 nonzero = ~center
@@ -255,7 +260,8 @@ psi_3d = np.zeros_like(r_inside)
 center_3d = r_inside == 0
 
 psi_3d[center_3d] = (
-    n * np.pi / (R * np.sqrt(2 * np.pi * R))
+    n * np.pi /
+    (R * np.sqrt(2 * np.pi * R))
 )
 
 nonzero_3d = ~center_3d
@@ -268,7 +274,9 @@ psi_3d[nonzero_3d] = (
 
 density_3d[inside_3d] = np.abs(psi_3d) ** 2
 
-# 반투명 3D 그래프
+# ==========================================
+# 3차원 반투명 시각화
+# ==========================================
 
 fig4 = go.Figure(
     data=go.Isosurface(
@@ -277,17 +285,12 @@ fig4 = go.Figure(
         z=Z3.ravel(),
         value=density_3d.ravel(),
 
-        # 표시할 확률 밀도 범위
         isomin=density_3d.max() * 0.05,
         isomax=density_3d.max() * 0.95,
 
-        # 내부 층을 더 세밀하게 표시
         surface_count=8,
-
-        # 핵심: 투명도 설정
         opacity=0.20,
 
-        # 높은 확률 밀도는 노란색으로 표시
         colorscale="Viridis",
 
         caps=dict(
@@ -319,46 +322,6 @@ st.plotly_chart(fig4, use_container_width=True)
 st.write(
     "구형 공간 전체에서 전자의 확률 밀도를 "
     "반투명한 입체 구조로 시각화합니다."
-)
-
-# ==========================================
-# 9. 에너지 준위 비교
-# ==========================================
-
-st.divider()
-st.header("6. 에너지 준위 비교")
-
-st.latex(
-    r"E_n=\frac{\hbar^2\pi^2n^2}{2mR^2}"
-)
-
-st.latex(
-    r"\frac{E_n}{E_1}=n^2"
-)
-
-fig5 = go.Figure()
-
-fig5.add_trace(
-    go.Bar(
-        x=["n=1", "n=2", "n=3", "n=4", "n=5"],
-        y=energy_ratios,
-        text=energy_ratios,
-        textposition="auto",
-        name="에너지 비율"
-    )
-)
-
-fig5.update_layout(
-    title="양자 상태에 따른 에너지 준위",
-    xaxis_title="양자 상태 n",
-    yaxis_title="Eₙ / E₁",
-    template="plotly_white"
-)
-
-st.plotly_chart(fig5, use_container_width=True)
-
-st.write(
-    "양자 상태가 높아질수록 에너지가 n²에 비례하여 증가합니다."
 )
 
 # ==========================================
