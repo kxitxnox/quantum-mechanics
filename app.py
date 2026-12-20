@@ -40,26 +40,18 @@ st.sidebar.info(
 # 2. 슈뢰딩거 방정식의 해
 # -----------------------------
 
-# 구형 무한 퍼텐셜 우물
-# 내부: V(r) = 0
-# 외부: V(r) = 무한대
-
 r = np.linspace(0.0001, R, 500)
 
-# 정규화된 파동함수
 psi = (
     1 / np.sqrt(2 * np.pi * R)
 ) * np.sin(n * np.pi * r / R) / r
 
-# 확률 밀도
 probability_density = np.abs(psi) ** 2
 
-# 반지름별 확률 분포
 radial_probability = (
     4 * np.pi * r**2 * probability_density
 )
 
-# 에너지 비율
 energy_ratios = np.array([i**2 for i in range(1, 6)])
 
 # -----------------------------
@@ -115,7 +107,11 @@ fig1.update_layout(
     template="plotly_white"
 )
 
-st.plotly_chart(fig1, use_container_width=True, key="wavefunction")
+st.plotly_chart(
+    fig1,
+    use_container_width=True,
+    key="wavefunction"
+)
 
 # -----------------------------
 # 5. 위치별 확률 밀도
@@ -142,7 +138,11 @@ fig2.update_layout(
     template="plotly_white"
 )
 
-st.plotly_chart(fig2, use_container_width=True, key="density")
+st.plotly_chart(
+    fig2,
+    use_container_width=True,
+    key="density"
+)
 
 # -----------------------------
 # 6. 반지름별 확률 분포
@@ -181,7 +181,11 @@ fig3.update_layout(
     template="plotly_white"
 )
 
-st.plotly_chart(fig3, use_container_width=True, key="radial_probability")
+st.plotly_chart(
+    fig3,
+    use_container_width=True,
+    key="radial_probability"
+)
 
 st.write(
     f"반지름별 확률이 가장 높은 위치: r = {r[max_index]:.3f}"
@@ -198,26 +202,24 @@ grid_size = 100
 x = np.linspace(-R, R, grid_size)
 y = np.linspace(-R, R, grid_size)
 
-X, Y = np.meshgrid(x, y)
+X, Y = np.meshgrid(x, y, indexing="xy")
 
 distance = np.sqrt(X**2 + Y**2)
 
-safe_distance = np.where(distance < 0.0001, 0.0001, distance)
+safe_distance = np.maximum(distance, 0.0001)
 
 psi_2d = (
     1 / np.sqrt(2 * np.pi * R)
-) * np.sin(n * np.pi * safe_distance / R) / safe_distance
+) * np.sin(
+    n * np.pi * safe_distance / R
+) / safe_distance
 
-density_2d = np.abs(psi_2d) ** 2
+density_2d = np.abs(psi_2d)**2
 
-density_2d[distance >= R] = np.nan
-
-# 중심부의 극한값 처리
-center_density = (
-    n**2 * np.pi
-) / (2 * R**3)
+center_density = n**2 * np.pi / (2 * R**3)
 
 density_2d[distance < 0.0001] = center_density
+density_2d[distance >= R] = np.nan
 
 fig4 = go.Figure(
     data=go.Heatmap(
@@ -237,7 +239,11 @@ fig4.update_layout(
     template="plotly_white"
 )
 
-st.plotly_chart(fig4, use_container_width=True, key="heatmap")
+st.plotly_chart(
+    fig4,
+    use_container_width=True,
+    key="heatmap"
+)
 
 # -----------------------------
 # 8. 3차원 확률 분포
@@ -245,7 +251,7 @@ st.plotly_chart(fig4, use_container_width=True, key="heatmap")
 
 st.header("6. 3차원 확률 분포")
 
-grid_3d = np.linspace(-R, R, 35)
+grid_3d = np.linspace(-R, R, 45)
 
 X3, Y3, Z3 = np.meshgrid(
     grid_3d,
@@ -254,36 +260,37 @@ X3, Y3, Z3 = np.meshgrid(
     indexing="ij"
 )
 
-distance_3d = np.sqrt(X3**2 + Y3**2)
+distance_3d = np.sqrt(
+    X3**2 + Y3**2 + Z3**2
+)
 
-safe_distance_3d = np.where(
-    distance_3d < 0.0001,
-    0.0001,
-    distance_3d
+safe_distance_3d = np.maximum(
+    distance_3d,
+    0.0001
 )
 
 psi_3d = (
     1 / np.sqrt(2 * np.pi * R)
-) * np.sin(n * np.pi * safe_distance_3d / R) / safe_distance_3d
+) * np.sin(
+    n * np.pi * safe_distance_3d / R
+) / safe_distance_3d
 
-density_3d = np.abs(psi_3d) ** 2
+density_3d = np.abs(psi_3d)**2
 
-center_density = (
-    n**2 * np.pi
-) / (2 * R**3)
+center_density = n**2 * np.pi / (2 * R**3)
 
 density_3d[distance_3d < 0.0001] = center_density
 density_3d[distance_3d >= R] = 0
 
 fig5 = go.Figure(
     data=go.Isosurface(
-        x=X3.flatten(),
-        y=Y3.flatten(),
-        z=Z3.flatten(),
-        value=density_3d.flatten(),
+        x=X3.ravel(),
+        y=Y3.ravel(),
+        z=Z3.ravel(),
+        value=density_3d.ravel(),
         isomin=density_3d.max() * 0.15,
         isomax=density_3d.max() * 0.8,
-        surface_count=4,
+        surface_count=5,
         opacity=0.5,
         caps=dict(
             x_show=False,
@@ -300,11 +307,18 @@ fig5.update_layout(
         xaxis_title="X",
         yaxis_title="Y",
         zaxis_title="Z",
-        aspectmode="cube"
+        aspectmode="cube",
+        xaxis=dict(range=[-R, R]),
+        yaxis=dict(range=[-R, R]),
+        zaxis=dict(range=[-R, R])
     )
 )
 
-st.plotly_chart(fig5, use_container_width=True, key="3d_density")
+st.plotly_chart(
+    fig5,
+    use_container_width=True,
+    key="3d_density"
+)
 
 # -----------------------------
 # 9. 에너지 준위 비교
@@ -324,73 +338,18 @@ energy_fig.add_trace(
     )
 )
 
-energy_fig.add_trace(
-    go.Bar(
-        x=[f"n={n}"],
-        y=[n**2],
-        name="현재 선택한 상태",
-        marker=dict(color="orange")
-    )
-)
-
 energy_fig.update_layout(
     title="양자 상태에 따른 에너지 준위",
     xaxis_title="양자 상태",
     yaxis_title="E / E₁",
-    template="plotly_white",
-    barmode="overlay"
+    template="plotly_white"
 )
 
-st.plotly_chart(energy_fig, use_container_width=True, key="energy")
-
-# -----------------------------
-# 10. 수학적 설명
-# -----------------------------
-
-st.header("8. 적용한 양자역학 원리")
-
-st.markdown(
-    """
-    이 시뮬레이션은 구형 무한 퍼텐셜 우물의
-    슈뢰딩거 방정식을 이용합니다.
-
-    전자의 파동함수는 다음과 같습니다.
-    """
+st.plotly_chart(
+    energy_fig,
+    use_container_width=True,
+    key="energy"
 )
-
-st.latex(
-    r"""
-    \psi_n(r)=
-    \frac{1}{\sqrt{2\pi R}}
-    \frac{\sin(n\pi r/R)}{r}
-    """
-)
-
-st.markdown("위치별 확률 밀도는 다음과 같습니다.")
-
-st.latex(
-    r"""
-    P(r)=|\psi_n(r)|^2
-    """
-)
-
-st.markdown("반지름별 확률 분포는 다음과 같습니다.")
-
-st.latex(
-    r"""
-    P_{\mathrm{radial}}(r)
-    =4\pi r^2|\psi_n(r)|^2
-    """
-)
-
-st.markdown(
-    """
-    **주의:** 이 모델은 구면대칭인 l=0 상태만 계산합니다.
-    따라서 가능한 모든 양자 상태를 표현하는 모델은 아닙니다.
-    """
-)
-
-st.divider()
 
 st.caption(
     "Quantum Particle Lab | 구형 무한 퍼텐셜 우물 양자역학 시뮬레이션"
