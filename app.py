@@ -19,7 +19,7 @@ st.write("구형 무한 퍼텐셜 우물 안에서 전자의 양자역학적 확
 st.divider()
 
 # ==========================================
-# 2. 시뮬레이션 조건 설정
+# 2. 시뮬레이션 설정
 # ==========================================
 
 st.sidebar.header("시뮬레이션 설정")
@@ -48,25 +48,20 @@ r = np.linspace(0, R, 400)
 
 psi = np.zeros_like(r)
 
-# r=0에서의 극한값
 psi[0] = n * np.pi / (R * np.sqrt(2 * np.pi * R))
 
-# r>0에서 파동함수 계산
 psi[1:] = (
     1 / np.sqrt(2 * np.pi * R)
     * np.sin(n * np.pi * r[1:] / R)
     / r[1:]
 )
 
-# 위치별 확률 밀도
 probability_density = np.abs(psi) ** 2
 
-# 반지름별 확률 분포
 radial_probability = (
     4 * np.pi * r**2 * probability_density
 )
 
-# 에너지 비율
 energy_ratios = np.array([1, 4, 9, 16, 25])
 
 # ==========================================
@@ -105,9 +100,7 @@ st.write(
 st.divider()
 st.header("2. 위치별 확률 밀도")
 
-st.latex(
-    r"P(r)=|\psi_n(r)|^2"
-)
+st.latex(r"P(r)=|\psi_n(r)|^2")
 
 fig1 = go.Figure()
 
@@ -187,7 +180,6 @@ radius_2d = np.sqrt(X**2 + Y**2)
 density_2d = np.zeros_like(radius_2d)
 
 inside = radius_2d < R
-
 radius_inside = radius_2d[inside]
 
 psi_2d = np.zeros_like(radius_inside)
@@ -256,7 +248,6 @@ radius_3d = np.sqrt(
 density_3d = np.zeros_like(radius_3d)
 
 inside_3d = radius_3d < R
-
 r_inside = radius_3d[inside_3d]
 
 psi_3d = np.zeros_like(r_inside)
@@ -277,21 +268,34 @@ psi_3d[nonzero_3d] = (
 
 density_3d[inside_3d] = np.abs(psi_3d) ** 2
 
+# 반투명 3D 그래프
+
 fig4 = go.Figure(
     data=go.Isosurface(
         x=X3.ravel(),
         y=Y3.ravel(),
         z=Z3.ravel(),
         value=density_3d.ravel(),
-        isomin=density_3d.max() * 0.15,
-        isomax=density_3d.max() * 0.85,
-        surface_count=4,
+
+        # 표시할 확률 밀도 범위
+        isomin=density_3d.max() * 0.05,
+        isomax=density_3d.max() * 0.95,
+
+        # 내부 층을 더 세밀하게 표시
+        surface_count=8,
+
+        # 핵심: 투명도 설정
+        opacity=0.20,
+
+        # 높은 확률 밀도는 노란색으로 표시
         colorscale="Viridis",
+
         caps=dict(
             x_show=False,
             y_show=False,
             z_show=False
         ),
+
         colorbar=dict(title="확률 밀도")
     )
 )
@@ -314,7 +318,7 @@ st.plotly_chart(fig4, use_container_width=True)
 
 st.write(
     "구형 공간 전체에서 전자의 확률 밀도를 "
-    "입체적으로 시각화합니다."
+    "반투명한 입체 구조로 시각화합니다."
 )
 
 # ==========================================
