@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 
 # =====================================
 # Particle Lab v5
-# Quantum Mechanics + Environment Potential
+# Quantum Mechanics + Environment
 # =====================================
 
 st.set_page_config(
@@ -23,7 +23,7 @@ st.write("""
 """)
 
 # =====================================
-# 사이드바
+# 1. 실험 설정
 # =====================================
 
 st.sidebar.header("실험 설정")
@@ -39,7 +39,6 @@ n = st.sidebar.slider(
 )
 
 st.sidebar.divider()
-
 st.sidebar.subheader("환경 퍼텐셜")
 
 V0 = st.sidebar.slider(
@@ -58,27 +57,24 @@ st.sidebar.caption("""
 """)
 
 # =====================================
-# 수치 계산
+# 2. 수치 계산 설정
 # =====================================
 
 # 무차원 좌표 x = r/R
-# 무차원 슈뢰딩거 방정식:
 # [-d²/dx² + V(x)]u = epsilon*u
 #
-# u(0)=u(1)=0
-#
-# 실제 에너지:
-# E = (hbar² / 2mR²) * epsilon
+# 경계 조건:
+# u(0) = u(1) = 0
 
 N = 350
 
 dx = 1.0 / (N + 1)
-x = np.linspace(dx, 1.0 - dx, N)
 
+x = np.linspace(dx, 1.0 - dx, N)
 r = R * x
 
 # =====================================
-# 환경 퍼텐셜
+# 3. 환경 퍼텐셜
 # =====================================
 
 def environment_potential(x, strength, width):
@@ -86,20 +82,15 @@ def environment_potential(x, strength, width):
         -(x**2) / (2 * width**2)
     )
 
-V_env = environment_potential(
-    x, V0, sigma
-)
+V_env = environment_potential(x, V0, sigma)
 
 # =====================================
-# 슈뢰딩거 방정식 수치 풀이
+# 4. 슈뢰딩거 방정식 풀이
 # =====================================
 
 def solve_schrodinger(potential):
 
-    # 유한차분법으로 운동에너지 연산자 구성
-    diagonal = (
-        2.0 / dx**2 + potential
-    )
+    diagonal = 2.0 / dx**2 + potential
 
     off_diagonal = np.full(
         N - 1,
@@ -111,14 +102,14 @@ def solve_schrodinger(potential):
     H += np.diag(off_diagonal, 1)
     H += np.diag(off_diagonal, -1)
 
-    # 고유값과 고유벡터 계산
     energies, vectors = np.linalg.eigh(H)
 
-    # 가장 낮은 5개 상태
     energies = energies[:5]
     vectors = vectors[:, :5]
 
-    # 파동함수 정규화
+    # x 좌표에서 정규화:
+    # integral |u(x)|² dx = 1
+
     for j in range(5):
         vectors[:, j] /= np.sqrt(
             np.sum(vectors[:, j]**2) * dx
@@ -141,42 +132,44 @@ index = n - 1
 u = U_env[:, index].copy()
 u_free = U_free[:, index].copy()
 
-# 두 파동함수의 부호를 비교하기 쉽게 정렬
+# 파동함수 부호 정렬
 if np.sum(u * u_free) < 0:
     u *= -1
 
 # =====================================
-# 3차원 파동함수 계산
+# 5. 파동함수 및 확률 계산
 # =====================================
 
-# u(r)는 방사형 축약 파동함수
-# 정규화: integral |u(r)|² dr = 1
+# u(x)는 무차원 반지름 좌표에서 정규화된 축약 방사형 파동함수.
+#
+# 실제 반지름 r에 대한 정규화된 축약 파동함수:
+# u_r(r) = u(x) / sqrt(R)
 #
 # 전체 3차원 파동함수:
-# psi(r) = u(r)/(r*sqrt(4*pi))
+# psi(r) = u_r(r) / (r * sqrt(4*pi))
 
 psi = u / (
-    r * np.sqrt(4 * np.pi)
+    np.sqrt(R) * r * np.sqrt(4 * np.pi)
 )
 
 psi_free = u_free / (
-    r * np.sqrt(4 * np.pi)
+    np.sqrt(R) * r * np.sqrt(4 * np.pi)
 )
 
 density = psi**2
 density_free = psi_free**2
 
-# 반지름별 확률 밀도
-# x 좌표 기준: |u(x)|²
-radial_probability = u**2
-radial_probability_free = u_free**2
+# 반지름별 확률 밀도:
+# P(r) = |u_r(r)|² = |u(x)|²/R
+
+radial_probability = u**2 / R
+radial_probability_free = u_free**2 / R
 
 # =====================================
-# 환경 퍼텐셜 설명
+# 6. 환경 퍼텐셜 그래프
 # =====================================
 
 st.divider()
-
 st.header("1. 환경 퍼텐셜")
 
 fig0 = go.Figure()
@@ -198,7 +191,8 @@ fig0.update_layout(
 
 st.plotly_chart(
     fig0,
-    use_container_width=True
+    use_container_width=True,
+    key="potential_graph"
 )
 
 if V0 > 0:
@@ -218,7 +212,7 @@ else:
     )
 
 # =====================================
-# 에너지
+# 7. 에너지 준위
 # =====================================
 
 st.header("2. 양자 상태와 에너지")
@@ -226,10 +220,7 @@ st.header("2. 양자 상태와 에너지")
 col1, col2, col3 = st.columns(3)
 
 with col1:
-    st.metric(
-        "현재 양자 상태",
-        f"n = {n}"
-    )
+    st.metric("현재 양자 상태", f"n = {n}")
 
 with col2:
     st.metric(
@@ -272,11 +263,12 @@ fig_energy.update_layout(
 
 st.plotly_chart(
     fig_energy,
-    use_container_width=True
+    use_container_width=True,
+    key="energy_graph"
 )
 
 # =====================================
-# 파동함수
+# 8. 파동함수 비교
 # =====================================
 
 st.divider()
@@ -307,11 +299,12 @@ fig1.update_layout(
 
 st.plotly_chart(
     fig1,
-    use_container_width=True
+    use_container_width=True,
+    key="wavefunction_graph"
 )
 
 # =====================================
-# 확률 밀도
+# 9. 위치별 확률 밀도
 # =====================================
 
 st.header("4. 위치별 확률 밀도")
@@ -341,11 +334,12 @@ fig2.update_layout(
 
 st.plotly_chart(
     fig2,
-    use_container_width=True
+    use_container_width=True,
+    key="density_graph"
 )
 
 # =====================================
-# 반지름별 확률 분포
+# 10. 반지름별 확률 분포
 # =====================================
 
 st.header("5. 반지름별 확률 분포")
@@ -354,14 +348,14 @@ fig3 = go.Figure()
 
 fig3.add_trace(go.Scatter(
     x=r,
-    y=radial_probability_free / R,
+    y=radial_probability_free,
     mode="lines",
     name="환경 없음"
 ))
 
 fig3.add_trace(go.Scatter(
     x=r,
-    y=radial_probability / R,
+    y=radial_probability,
     mode="lines",
     name="환경 있음"
 ))
@@ -375,11 +369,12 @@ fig3.update_layout(
 
 st.plotly_chart(
     fig3,
-    use_container_width=True
+    use_container_width=True,
+    key="radial_probability_graph"
 )
 
 # =====================================
-# 2차원 확률 밀도
+# 11. 2차원 확률 밀도 단면
 # =====================================
 
 st.divider()
@@ -388,12 +383,13 @@ st.header("6. 2차원 확률 밀도 단면")
 grid_size = 120
 
 axis = np.linspace(-R, R, grid_size)
+
 X, Y = np.meshgrid(axis, axis)
 
 distance = np.sqrt(X**2 + Y**2)
 x_distance = distance / R
 
-# u(x)를 임의의 반지름 위치에서 보간
+# 파동함수 보간
 u_2d = np.interp(
     np.clip(x_distance, dx, 1.0 - dx),
     x,
@@ -406,14 +402,17 @@ u_free_2d = np.interp(
     u_free
 )
 
-safe_distance = np.maximum(distance, R * dx)
+safe_distance = np.maximum(
+    distance,
+    R * dx
+)
 
 psi_2d = u_2d / (
-    safe_distance * np.sqrt(4 * np.pi)
+    np.sqrt(R) * safe_distance * np.sqrt(4 * np.pi)
 )
 
 psi_free_2d = u_free_2d / (
-    safe_distance * np.sqrt(4 * np.pi)
+    np.sqrt(R) * safe_distance * np.sqrt(4 * np.pi)
 )
 
 density_2d = psi_2d**2
@@ -425,13 +424,15 @@ density_free_2d[distance >= R] = np.nan
 col_a, col_b = st.columns(2)
 
 with col_a:
+
     st.write("환경 없음")
 
     fig4 = go.Figure(data=go.Heatmap(
         x=axis,
         y=axis,
         z=density_free_2d,
-        colorscale="Viridis"
+        colorscale="Viridis",
+        colorbar=dict(title="확률 밀도")
     ))
 
     fig4.update_layout(
@@ -446,17 +447,20 @@ with col_a:
 
     st.plotly_chart(
         fig4,
-        use_container_width=True
+        use_container_width=True,
+        key="heatmap_without_environment"
     )
 
 with col_b:
+
     st.write("환경 있음")
 
     fig5 = go.Figure(data=go.Heatmap(
         x=axis,
         y=axis,
         z=density_2d,
-        colorscale="Viridis"
+        colorscale="Viridis",
+        colorbar=dict(title="확률 밀도")
     ))
 
     fig5.update_layout(
@@ -471,11 +475,12 @@ with col_b:
 
     st.plotly_chart(
         fig5,
-        use_container_width=True
+        use_container_width=True,
+        key="heatmap_with_environment"
     )
 
 # =====================================
-# 3차원 확률 밀도
+# 12. 3차원 확률 밀도
 # =====================================
 
 st.header("7. 3차원 확률 밀도")
@@ -495,7 +500,7 @@ X3, Y3, Z3 = np.meshgrid(
     indexing="ij"
 )
 
-D3 = np.sqrt(X3**2 + Y3**2)
+D3 = np.sqrt(X3**2 + Y3**2 + Z3**2)
 
 x3 = D3 / R
 
@@ -505,10 +510,13 @@ u3 = np.interp(
     u
 )
 
-safe_D3 = np.maximum(D3, R * dx)
+safe_D3 = np.maximum(
+    D3,
+    R * dx
+)
 
 psi3 = u3 / (
-    safe_D3 * np.sqrt(4 * np.pi)
+    np.sqrt(R) * safe_D3 * np.sqrt(4 * np.pi)
 )
 
 density3 = psi3**2
@@ -544,16 +552,17 @@ fig6.update_layout(
 
 st.plotly_chart(
     fig6,
-    use_container_width=True
+    use_container_width=True,
+    key="three_dimensional_density"
 )
 
 # =====================================
-# 탐구 정리
+# 13. 탐구 질문
 # =====================================
 
 st.divider()
 
-st.header("8. 탐구해 볼 질문")
+st.header("8. 탐구해 볼 내용")
 
 st.markdown("""
 1. 환경 퍼텐셜의 세기가 커지면 전자의 확률 분포는 어떻게 변할까?
