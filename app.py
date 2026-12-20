@@ -3,353 +3,578 @@ import streamlit as st
 import numpy as np
 import plotly.graph_objects as go
 
-# -----------------------------
-# 페이지 설정
-# -----------------------------
+# =====================================
+# Particle Lab v5
+# Quantum Mechanics + Environment Potential
+# =====================================
+
 st.set_page_config(
-    page_title="Quantum Particle Lab",
+    page_title="Particle Lab v5",
     page_icon="⚛️",
     layout="wide"
 )
 
-st.title("⚛️ Quantum Particle Lab")
-st.subheader("구형 공간 속 전자의 양자역학적 확률 분포")
+st.title("⚛️ Particle Lab v5")
+st.subheader("환경 퍼텐셜에 따른 전자의 양자역학적 확률 분포")
 
-st.write(
-    "구형 무한 퍼텐셜 우물 안에 있는 전자의 "
-    "파동함수와 확률 분포를 시각화하는 시뮬레이터입니다."
-)
+st.write("""
+구형 무한 퍼텐셜 우물 안에 환경 퍼텐셜을 추가하고,
+슈뢰딩거 방정식을 수치적으로 풀어 전자의 상태 변화를 관찰합니다.
+""")
 
-st.divider()
+# =====================================
+# 사이드바
+# =====================================
 
-# -----------------------------
-# 사이드바 설정
-# -----------------------------
 st.sidebar.header("실험 설정")
 
 R = st.sidebar.slider(
     "구형 공간의 반지름 R",
-    min_value=1.0,
-    max_value=10.0,
-    value=5.0,
-    step=0.5
+    1.0, 10.0, 5.0, 0.5
 )
 
 n = st.sidebar.slider(
-    "양자 상태 n",
-    min_value=1,
-    max_value=5,
-    value=1,
-    step=1
+    "관찰할 양자 상태 n",
+    1, 5, 1
 )
 
-st.sidebar.markdown("---")
-st.sidebar.write("현재 실험 조건")
-st.sidebar.write(f"공간 반지름: {R}")
-st.sidebar.write(f"양자 상태: n = {n}")
+st.sidebar.divider()
 
-# -----------------------------
-# 양자역학 계산
-# -----------------------------
-# 구형 무한 퍼텐셜 우물
-# 구면대칭 상태 l=0
+st.sidebar.subheader("환경 퍼텐셜")
 
-A = 1 / np.sqrt(2 * np.pi * R)
-k = n * np.pi / R
+V0 = st.sidebar.slider(
+    "환경 퍼텐셜의 세기",
+    -50.0, 50.0, 0.0, 1.0
+)
 
-def wavefunction(r):
-    r = np.asarray(r, dtype=float)
-    result = np.empty_like(r)
+sigma = st.sidebar.slider(
+    "환경 퍼텐셜의 영향 범위",
+    0.05, 0.50, 0.20, 0.01
+)
 
-    mask = np.abs(r) < 1e-10
+st.sidebar.caption("""
+양의 값: 중심을 밀어내는 퍼텐셜
+음의 값: 중심으로 끌어당기는 퍼텐셜
+""")
 
-    result[mask] = A * k
-    result[~mask] = (
-        A * np.sin(k * r[~mask]) / r[~mask]
+# =====================================
+# 수치 계산
+# =====================================
+
+# 무차원 좌표 x = r/R
+# 무차원 슈뢰딩거 방정식:
+# [-d²/dx² + V(x)]u = epsilon*u
+#
+# u(0)=u(1)=0
+#
+# 실제 에너지:
+# E = (hbar² / 2mR²) * epsilon
+
+N = 350
+
+dx = 1.0 / (N + 1)
+x = np.linspace(dx, 1.0 - dx, N)
+
+r = R * x
+
+# =====================================
+# 환경 퍼텐셜
+# =====================================
+
+def environment_potential(x, strength, width):
+    return strength * np.exp(
+        -(x**2) / (2 * width**2)
     )
 
-    return result
+V_env = environment_potential(
+    x, V0, sigma
+)
 
-# 반지름 방향 계산
-r = np.linspace(0, R, 500)
+# =====================================
+# 슈뢰딩거 방정식 수치 풀이
+# =====================================
 
-psi = wavefunction(r)
-density = psi ** 2
+def solve_schrodinger(potential):
 
-# 반지름별 확률 분포
-radial_probability = 4 * np.pi * r**2 * density
+    # 유한차분법으로 운동에너지 연산자 구성
+    diagonal = (
+        2.0 / dx**2 + potential
+    )
 
-# -----------------------------
-# 에너지 계산
-# -----------------------------
-energy_ratio = n**2
+    off_diagonal = np.full(
+        N - 1,
+        -1.0 / dx**2
+    )
 
-st.markdown("## 1. 현재 양자 상태")
+    H = np.diag(diagonal)
+
+    H += np.diag(off_diagonal, 1)
+    H += np.diag(off_diagonal, -1)
+
+    # 고유값과 고유벡터 계산
+    energies, vectors = np.linalg.eigh(H)
+
+    # 가장 낮은 5개 상태
+    energies = energies[:5]
+    vectors = vectors[:, :5]
+
+    # 파동함수 정규화
+    for j in range(5):
+        vectors[:, j] /= np.sqrt(
+            np.sum(vectors[:, j]**2) * dx
+        )
+
+    return energies, vectors
+
+
+# 환경이 없는 경우
+V_zero = np.zeros(N)
+
+E_free, U_free = solve_schrodinger(V_zero)
+
+# 환경이 있는 경우
+E_env, U_env = solve_schrodinger(V_env)
+
+# 선택한 상태
+index = n - 1
+
+u = U_env[:, index].copy()
+u_free = U_free[:, index].copy()
+
+# 두 파동함수의 부호를 비교하기 쉽게 정렬
+if np.sum(u * u_free) < 0:
+    u *= -1
+
+# =====================================
+# 3차원 파동함수 계산
+# =====================================
+
+# u(r)는 방사형 축약 파동함수
+# 정규화: integral |u(r)|² dr = 1
+#
+# 전체 3차원 파동함수:
+# psi(r) = u(r)/(r*sqrt(4*pi))
+
+psi = u / (
+    r * np.sqrt(4 * np.pi)
+)
+
+psi_free = u_free / (
+    r * np.sqrt(4 * np.pi)
+)
+
+density = psi**2
+density_free = psi_free**2
+
+# 반지름별 확률 밀도
+# x 좌표 기준: |u(x)|²
+radial_probability = u**2
+radial_probability_free = u_free**2
+
+# =====================================
+# 환경 퍼텐셜 설명
+# =====================================
+
+st.divider()
+
+st.header("1. 환경 퍼텐셜")
+
+fig0 = go.Figure()
+
+fig0.add_trace(go.Scatter(
+    x=r,
+    y=V_env,
+    mode="lines",
+    name="환경 퍼텐셜",
+    line=dict(width=3)
+))
+
+fig0.update_layout(
+    title="환경 퍼텐셜 V_env(r)",
+    xaxis_title="반지름 r",
+    yaxis_title="퍼텐셜 에너지 (무차원)",
+    template="plotly_white"
+)
+
+st.plotly_chart(
+    fig0,
+    use_container_width=True
+)
+
+if V0 > 0:
+    st.info(
+        "중심부에 양의 퍼텐셜이 있습니다. "
+        "전자가 중심에 존재하는 것을 상대적으로 불리하게 만듭니다."
+    )
+elif V0 < 0:
+    st.info(
+        "중심부에 음의 퍼텐셜이 있습니다. "
+        "전자가 중심에 존재하는 것을 상대적으로 유리하게 만듭니다."
+    )
+else:
+    st.info(
+        "환경 퍼텐셜이 0입니다. "
+        "기본 구형 무한 퍼텐셜 우물과 같은 조건입니다."
+    )
+
+# =====================================
+# 에너지
+# =====================================
+
+st.header("2. 양자 상태와 에너지")
 
 col1, col2, col3 = st.columns(3)
 
 with col1:
-    st.metric("양자 상태", f"n = {n}")
+    st.metric(
+        "현재 양자 상태",
+        f"n = {n}"
+    )
 
 with col2:
-    st.metric("에너지 비율", f"{energy_ratio} E₁")
+    st.metric(
+        "환경이 없는 에너지",
+        f"{E_free[index]:.3f}"
+    )
 
 with col3:
-    st.metric("공간 반지름", f"{R:.1f}")
+    st.metric(
+        "환경이 있는 에너지",
+        f"{E_env[index]:.3f}"
+    )
 
-st.info(
-    "현재 모델은 구형 무한 퍼텐셜 우물의 "
-    "구면대칭 상태(l=0)를 계산합니다."
+st.caption(
+    "에너지는 ħ²/(2mR²)를 에너지 단위로 사용한 무차원 값입니다."
 )
 
-st.divider()
+fig_energy = go.Figure()
 
-# -----------------------------
-# 2. 파동함수 그래프
-# -----------------------------
-st.header("2. 파동함수")
+fig_energy.add_trace(go.Scatter(
+    x=np.arange(1, 6),
+    y=E_free,
+    mode="lines+markers",
+    name="환경 없음"
+))
+
+fig_energy.add_trace(go.Scatter(
+    x=np.arange(1, 6),
+    y=E_env,
+    mode="lines+markers",
+    name="환경 있음"
+))
+
+fig_energy.update_layout(
+    title="환경에 따른 에너지 준위 변화",
+    xaxis_title="양자 상태 n",
+    yaxis_title="에너지 (무차원)",
+    template="plotly_white"
+)
+
+st.plotly_chart(
+    fig_energy,
+    use_container_width=True
+)
+
+# =====================================
+# 파동함수
+# =====================================
+
+st.divider()
+st.header("3. 파동함수 비교")
 
 fig1 = go.Figure()
 
 fig1.add_trace(go.Scatter(
     x=r,
-    y=psi,
+    y=psi_free,
     mode="lines",
-    name="ψ(r)",
-    line=dict(width=3)
+    name="환경 없음"
 ))
 
-fig1.add_hline(y=0, line_dash="dash")
+fig1.add_trace(go.Scatter(
+    x=r,
+    y=psi,
+    mode="lines",
+    name="환경 있음"
+))
 
 fig1.update_layout(
-    title="전자 파동함수 ψ(r)",
+    title="파동함수 ψ(r)",
     xaxis_title="반지름 r",
-    yaxis_title="파동함수 ψ(r)",
+    yaxis_title="파동함수",
     template="plotly_white"
 )
 
-st.plotly_chart(fig1, use_container_width=True)
-
-st.caption(
-    "파동함수는 전자의 양자 상태를 나타내는 수학적 함수입니다. "
-    "파동함수 자체가 확률을 의미하는 것은 아닙니다."
+st.plotly_chart(
+    fig1,
+    use_container_width=True
 )
 
-# -----------------------------
-# 3. 확률 밀도 그래프
-# -----------------------------
-st.header("3. 위치별 확률 밀도")
+# =====================================
+# 확률 밀도
+# =====================================
+
+st.header("4. 위치별 확률 밀도")
 
 fig2 = go.Figure()
 
 fig2.add_trace(go.Scatter(
     x=r,
+    y=density_free,
+    mode="lines",
+    name="환경 없음"
+))
+
+fig2.add_trace(go.Scatter(
+    x=r,
     y=density,
     mode="lines",
-    fill="tozeroy",
-    name="|ψ(r)|²",
-    line=dict(width=3)
+    name="환경 있음"
 ))
 
 fig2.update_layout(
-    title="위치별 확률 밀도 |ψ(r)|²",
+    title="확률 밀도 |ψ(r)|²",
     xaxis_title="반지름 r",
     yaxis_title="확률 밀도",
     template="plotly_white"
 )
 
-st.plotly_chart(fig2, use_container_width=True)
-
-st.caption(
-    "확률 밀도는 특정 위치 근처에서 전자를 발견할 가능성이 "
-    "얼마나 큰지를 나타냅니다."
+st.plotly_chart(
+    fig2,
+    use_container_width=True
 )
 
-# -----------------------------
-# 4. 반지름별 확률 분포
-# -----------------------------
-st.header("4. 반지름별 확률 분포")
+# =====================================
+# 반지름별 확률 분포
+# =====================================
+
+st.header("5. 반지름별 확률 분포")
 
 fig3 = go.Figure()
 
 fig3.add_trace(go.Scatter(
     x=r,
-    y=radial_probability,
+    y=radial_probability_free / R,
     mode="lines",
-    fill="tozeroy",
-    name="P(r)",
-    line=dict(width=3)
+    name="환경 없음"
+))
+
+fig3.add_trace(go.Scatter(
+    x=r,
+    y=radial_probability / R,
+    mode="lines",
+    name="환경 있음"
 ))
 
 fig3.update_layout(
-    title="반지름별 확률 분포 4πr²|ψ(r)|²",
+    title="반지름별 확률 분포",
     xaxis_title="반지름 r",
     yaxis_title="반지름별 확률 밀도",
     template="plotly_white"
 )
 
-st.plotly_chart(fig3, use_container_width=True)
-
-st.caption(
-    "반지름별 확률 분포는 중심으로부터 r만큼 떨어진 "
-    "구형 껍질에서 전자를 발견할 확률을 나타냅니다."
+st.plotly_chart(
+    fig3,
+    use_container_width=True
 )
 
-# -----------------------------
-# 5. 2차원 확률 밀도 단면
-# -----------------------------
-st.header("5. 2차원 확률 밀도 단면")
+# =====================================
+# 2차원 확률 밀도
+# =====================================
+
+st.divider()
+st.header("6. 2차원 확률 밀도 단면")
 
 grid_size = 120
 
-x = np.linspace(-R, R, grid_size)
-y = np.linspace(-R, R, grid_size)
+axis = np.linspace(-R, R, grid_size)
+X, Y = np.meshgrid(axis, axis)
 
-X, Y = np.meshgrid(x, y)
-radial_distance = np.sqrt(X**2 + Y**2)
+distance = np.sqrt(X**2 + Y**2)
+x_distance = distance / R
 
-density_2d = wavefunction(
-    np.clip(radial_distance, 0, R)
-) ** 2
-
-density_2d[radial_distance > R] = np.nan
-
-fig4 = go.Figure(data=go.Heatmap(
-    x=x,
-    y=y,
-    z=density_2d,
-    colorscale="Viridis",
-    colorbar=dict(title="확률 밀도")
-))
-
-fig4.update_layout(
-    title="구형 공간의 XY 단면",
-    xaxis_title="x",
-    yaxis_title="y",
-    yaxis=dict(scaleanchor="x", scaleratio=1),
-    template="plotly_white"
+# u(x)를 임의의 반지름 위치에서 보간
+u_2d = np.interp(
+    np.clip(x_distance, dx, 1.0 - dx),
+    x,
+    u
 )
 
-st.plotly_chart(fig4, use_container_width=True)
-
-st.caption(
-    "구형 공간을 가운데에서 잘랐을 때 나타나는 "
-    "확률 밀도 분포입니다."
+u_free_2d = np.interp(
+    np.clip(x_distance, dx, 1.0 - dx),
+    x,
+    u_free
 )
 
-# -----------------------------
-# 6. 3차원 확률 밀도
-# -----------------------------
-st.header("6. 3차원 확률 밀도")
+safe_distance = np.maximum(distance, R * dx)
 
-grid_3d = 35
+psi_2d = u_2d / (
+    safe_distance * np.sqrt(4 * np.pi)
+)
 
-axis = np.linspace(-R, R, grid_3d)
+psi_free_2d = u_free_2d / (
+    safe_distance * np.sqrt(4 * np.pi)
+)
+
+density_2d = psi_2d**2
+density_free_2d = psi_free_2d**2
+
+density_2d[distance >= R] = np.nan
+density_free_2d[distance >= R] = np.nan
+
+col_a, col_b = st.columns(2)
+
+with col_a:
+    st.write("환경 없음")
+
+    fig4 = go.Figure(data=go.Heatmap(
+        x=axis,
+        y=axis,
+        z=density_free_2d,
+        colorscale="Viridis"
+    ))
+
+    fig4.update_layout(
+        xaxis_title="x",
+        yaxis_title="y",
+        yaxis=dict(
+            scaleanchor="x",
+            scaleratio=1
+        ),
+        template="plotly_white"
+    )
+
+    st.plotly_chart(
+        fig4,
+        use_container_width=True
+    )
+
+with col_b:
+    st.write("환경 있음")
+
+    fig5 = go.Figure(data=go.Heatmap(
+        x=axis,
+        y=axis,
+        z=density_2d,
+        colorscale="Viridis"
+    ))
+
+    fig5.update_layout(
+        xaxis_title="x",
+        yaxis_title="y",
+        yaxis=dict(
+            scaleanchor="x",
+            scaleratio=1
+        ),
+        template="plotly_white"
+    )
+
+    st.plotly_chart(
+        fig5,
+        use_container_width=True
+    )
+
+# =====================================
+# 3차원 확률 밀도
+# =====================================
+
+st.header("7. 3차원 확률 밀도")
+
+st.write(
+    "아래 그림은 환경이 있는 상태의 3차원 확률 밀도입니다."
+)
+
+grid3 = 35
+
+axis3 = np.linspace(-R, R, grid3)
 
 X3, Y3, Z3 = np.meshgrid(
-    axis, axis, axis, indexing="ij"
+    axis3,
+    axis3,
+    axis3,
+    indexing="ij"
 )
 
-distance_3d = np.sqrt(X3**2 + Y3**2 + Z3**2)
+D3 = np.sqrt(X3**2 + Y3**2)
 
-density_3d = wavefunction(
-    np.clip(distance_3d, 0, R)
-) ** 2
+x3 = D3 / R
 
-density_3d[distance_3d > R] = 0
+u3 = np.interp(
+    np.clip(x3, dx, 1.0 - dx),
+    x,
+    u
+)
 
-fig5 = go.Figure(data=go.Isosurface(
+safe_D3 = np.maximum(D3, R * dx)
+
+psi3 = u3 / (
+    safe_D3 * np.sqrt(4 * np.pi)
+)
+
+density3 = psi3**2
+density3[D3 >= R] = 0
+
+fig6 = go.Figure(data=go.Isosurface(
     x=X3.flatten(),
     y=Y3.flatten(),
     z=Z3.flatten(),
-    value=density_3d.flatten(),
-    isomin=float(np.max(density_3d) * 0.08),
-    isomax=float(np.max(density_3d) * 0.8),
+    value=density3.flatten(),
+    isomin=float(np.max(density3) * 0.08),
+    isomax=float(np.max(density3) * 0.8),
     surface_count=4,
-    colorscale="Viridis",
     opacity=0.5,
+    colorscale="Viridis",
     caps=dict(
         x_show=False,
         y_show=False,
         z_show=False
-    ),
-    colorbar=dict(title="확률 밀도")
-))
-
-fig5.update_layout(
-    title="3차원 전자 확률 밀도 분포",
-    scene=dict(
-        xaxis_title="x",
-        yaxis_title="y",
-        zaxis_title="z",
-        aspectmode="cube"
-    ),
-    template="plotly_white"
-)
-
-st.plotly_chart(fig5, use_container_width=True)
-
-st.caption(
-    "확률 밀도가 같은 값을 갖는 공간의 표면을 나타냅니다. "
-    "표면이 전자의 실제 궤도를 뜻하는 것은 아닙니다."
-)
-
-# -----------------------------
-# 7. 양자 상태와 에너지
-# -----------------------------
-st.header("7. 양자 상태에 따른 에너지")
-
-states = np.arange(1, 6)
-energies = states**2
-
-fig6 = go.Figure()
-
-fig6.add_trace(go.Bar(
-    x=states,
-    y=energies,
-    text=energies,
-    textposition="outside",
-    name="Eₙ / E₁"
+    )
 ))
 
 fig6.update_layout(
-    title="양자 상태에 따른 에너지 비율",
-    xaxis_title="양자 상태 n",
-    yaxis_title="에너지 비율 Eₙ / E₁",
-    xaxis=dict(
-        tickmode="array",
-        tickvals=states
+    title="환경이 있는 경우의 3차원 확률 밀도",
+    scene=dict(
+        aspectmode="cube",
+        xaxis_title="x",
+        yaxis_title="y",
+        zaxis_title="z"
     ),
     template="plotly_white"
 )
 
-st.plotly_chart(fig6, use_container_width=True)
+st.plotly_chart(
+    fig6,
+    use_container_width=True
+)
 
-# -----------------------------
-# 8. 탐구 안내
-# -----------------------------
+# =====================================
+# 탐구 정리
+# =====================================
+
 st.divider()
 
-st.header("8. 탐구할 내용")
+st.header("8. 탐구해 볼 질문")
 
 st.markdown("""
-- 양자 상태 n이 커지면 파동함수는 어떻게 변할까?
-- 확률 밀도가 0이 되는 위치는 어디일까?
-- 전자를 발견할 가능성이 높은 영역은 어떻게 달라질까?
-- 양자 상태가 높아지면 에너지는 어떻게 변할까?
+1. 환경 퍼텐셜의 세기가 커지면 전자의 확률 분포는 어떻게 변할까?
+2. 양의 퍼텐셜과 음의 퍼텐셜은 어떤 차이를 만들까?
+3. 환경 퍼텐셜은 전자의 에너지 준위에 어떤 영향을 줄까?
+4. 환경의 영향 범위가 달라지면 확률 분포도 달라질까?
+5. 양자 상태가 달라지면 환경 퍼텐셜의 영향도 달라질까?
+""")
+
+st.warning("""
+**모델의 한계**
+
+이 프로그램은 환경을 정적인 외부 퍼텐셜 에너지로 모델링합니다.
+
+환경과 전자 사이의 얽힘, 에너지 교환,
+디코히런스까지 구현한 것은 아닙니다.
+
+또한 구면대칭 상태(l=0)만 계산합니다.
 """)
 
 st.success(
-    f"현재 n = {n} 상태의 에너지 비율은 "
-    f"E{n}/E1 = {n**2} 입니다."
+    "Particle Lab v5 계산 완료! "
+    "환경 퍼텐셜의 세기를 바꾸어 결과를 비교해 보세요."
 )
-
-st.markdown("""
-**물리학적 참고**
-
-이 시뮬레이터는 구형 무한 퍼텐셜 우물의
-구면대칭 상태(l=0)에 대한 해석적 해를 사용합니다.
-
-실제 전자의 모든 양자 상태나 외부 환경과의 상호작용을
-모두 구현한 모델은 아닙니다.
-""")
