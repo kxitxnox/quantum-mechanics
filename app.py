@@ -3,445 +3,353 @@ import streamlit as st
 import numpy as np
 import plotly.graph_objects as go
 
-# =====================================
-# 1. 기본 설정
-# =====================================
-
+# -----------------------------
+# 페이지 설정
+# -----------------------------
 st.set_page_config(
-    page_title="Particle Lab",
-    page_icon="🔬",
+    page_title="Quantum Particle Lab",
+    page_icon="⚛️",
     layout="wide"
 )
 
-st.title("🔬 Particle Lab")
-st.markdown("### Classical Mechanics × Quantum Mechanics")
+st.title("⚛️ Quantum Particle Lab")
+st.subheader("구형 공간 속 전자의 양자역학적 확률 분포")
 
 st.write(
-    "구형 공간 속 고전적 입자의 이동 경로와 "
-    "양자역학적 확률 분포를 비교합니다."
+    "구형 무한 퍼텐셜 우물 안에 있는 전자의 "
+    "파동함수와 확률 분포를 시각화하는 시뮬레이터입니다."
 )
 
-# =====================================
-# 2. 실험 조건
-# =====================================
+st.divider()
 
-st.sidebar.header("실험 조건")
+# -----------------------------
+# 사이드바 설정
+# -----------------------------
+st.sidebar.header("실험 설정")
 
 R = st.sidebar.slider(
-    "구의 반지름",
-    2.0, 10.0, 5.0, 0.5
+    "구형 공간의 반지름 R",
+    min_value=1.0,
+    max_value=10.0,
+    value=5.0,
+    step=0.5
 )
 
-N = st.sidebar.slider(
-    "고전적 입자 수",
-    1, 100, 50
-)
-
-steps = st.sidebar.slider(
-    "이동 단계 수",
-    100, 2000, 800, 100
-)
-
-dt = st.sidebar.slider(
-    "시간 간격",
-    0.005, 0.05, 0.02, 0.005
-)
-
-bins = st.sidebar.slider(
-    "히트맵 해상도",
-    20, 100, 50
-)
-
-# 양자 상태
 n = st.sidebar.slider(
     "양자 상태 n",
-    1, 5, 1
+    min_value=1,
+    max_value=5,
+    value=1,
+    step=1
 )
 
-seed = st.sidebar.number_input(
-    "난수 시드",
-    0, 10000, 42
+st.sidebar.markdown("---")
+st.sidebar.write("현재 실험 조건")
+st.sidebar.write(f"공간 반지름: {R}")
+st.sidebar.write(f"양자 상태: n = {n}")
+
+# -----------------------------
+# 양자역학 계산
+# -----------------------------
+# 구형 무한 퍼텐셜 우물
+# 구면대칭 상태 l=0
+
+A = 1 / np.sqrt(2 * np.pi * R)
+k = n * np.pi / R
+
+def wavefunction(r):
+    r = np.asarray(r, dtype=float)
+    result = np.empty_like(r)
+
+    mask = np.abs(r) < 1e-10
+
+    result[mask] = A * k
+    result[~mask] = (
+        A * np.sin(k * r[~mask]) / r[~mask]
+    )
+
+    return result
+
+# 반지름 방향 계산
+r = np.linspace(0, R, 500)
+
+psi = wavefunction(r)
+density = psi ** 2
+
+# 반지름별 확률 분포
+radial_probability = 4 * np.pi * r**2 * density
+
+# -----------------------------
+# 에너지 계산
+# -----------------------------
+energy_ratio = n**2
+
+st.markdown("## 1. 현재 양자 상태")
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+    st.metric("양자 상태", f"n = {n}")
+
+with col2:
+    st.metric("에너지 비율", f"{energy_ratio} E₁")
+
+with col3:
+    st.metric("공간 반지름", f"{R:.1f}")
+
+st.info(
+    "현재 모델은 구형 무한 퍼텐셜 우물의 "
+    "구면대칭 상태(l=0)를 계산합니다."
 )
 
-# =====================================
-# 3. 고전적 입자 시뮬레이션
-# =====================================
-
-def simulate(R, N, steps, dt, seed):
-
-    rng = np.random.default_rng(seed)
-
-    trajectories = []
-    all_points = []
-
-    for particle in range(N):
-
-        # 초기 위치
-        direction = rng.normal(size=3)
-        direction /= np.linalg.norm(direction)
-
-        radius = R * rng.random() ** (1/3)
-        pos = direction * radius
-
-        # 초기 속도
-        vel = rng.normal(size=3)
-        vel /= np.linalg.norm(vel)
-
-        path = [pos.copy()]
-
-        for _ in range(steps):
-
-            new_pos = pos + vel * dt
-
-            if np.dot(new_pos, new_pos) > R**2:
-
-                a = np.dot(vel, vel)
-                b = 2 * np.dot(pos, vel)
-                c = np.dot(pos, pos) - R**2
-
-                discriminant = b**2 - 4*a*c
-
-                collision_time = (
-                    -b + np.sqrt(max(discriminant, 0))
-                ) / (2*a)
-
-                collision_time = np.clip(
-                    collision_time, 0, dt
-                )
-
-                hit = pos + vel * collision_time
-
-                normal = hit / R
-
-                vel = (
-                    vel
-                    - 2 * np.dot(vel, normal) * normal
-                )
-
-                remaining = dt - collision_time
-
-                pos = hit + vel * remaining
-
-            else:
-                pos = new_pos
-
-            path.append(pos.copy())
-
-        path = np.array(path)
-
-        trajectories.append(path)
-        all_points.append(path)
-
-    return trajectories, np.concatenate(all_points)
-
-
-# =====================================
-# 4. 슈뢰딩거 방정식의 구형 공간 해
-# =====================================
-
-def quantum_state(R, n):
-
-    # 중심에서 벽까지의 거리
-    r = np.linspace(0, R, 1000)
-
-    # 파동함수
-    psi = np.zeros_like(r)
-
-    A = 1 / np.sqrt(2 * np.pi * R)
-
-    # r=0에서의 극한값
-    psi[0] = A * n * np.pi / R
-
-    # r이 0보다 큰 영역
-    psi[1:] = (
-        A * np.sin(n * np.pi * r[1:] / R)
-        / r[1:]
-    )
-
-    # 확률 밀도
-    probability_density = np.abs(psi)**2
-
-    # 반지름별 확률 분포
-    radial_probability = (
-        4 * np.pi * r**2 * probability_density
-    )
-
-    return r, psi, probability_density, radial_probability
-
-
-# =====================================
-# 5. 시뮬레이션 실행
-# =====================================
-
-if st.button("🚀 시뮬레이션 실행", type="primary"):
-
-    with st.spinner("입자의 경로를 계산하고 있습니다..."):
-
-        trajectories, points = simulate(
-            R, N, steps, dt, seed
-        )
-
-        st.session_state["trajectories"] = trajectories
-        st.session_state["points"] = points
-        st.session_state["run_R"] = R
-        st.session_state["run_N"] = N
-        st.session_state["run_steps"] = steps
-
-# =====================================
-# 6. 고전역학 결과
-# =====================================
-
-if "points" in st.session_state:
-
-    points = st.session_state["points"]
-    trajectories = st.session_state["trajectories"]
-    run_R = st.session_state["run_R"]
-
-    st.header("① 고전역학: 입자의 이동 경로")
-
-    fig = go.Figure()
-
-    u = np.linspace(0, 2*np.pi, 40)
-    v = np.linspace(0, np.pi, 30)
-
-    x = run_R * np.outer(np.cos(u), np.sin(v))
-    y = run_R * np.outer(np.sin(u), np.sin(v))
-    z = run_R * np.outer(np.ones_like(u), np.cos(v))
-
-    fig.add_trace(go.Surface(
-        x=x,
-        y=y,
-        z=z,
-        opacity=0.12,
-        showscale=False,
-        colorscale="Blues"
-    ))
-
-    for path in trajectories:
-
-        fig.add_trace(go.Scatter3d(
-            x=path[:, 0],
-            y=path[:, 1],
-            z=path[:, 2],
-            mode="lines",
-            line=dict(width=2),
-            showlegend=False
-        ))
-
-    fig.update_layout(
-        height=600,
-        scene=dict(
-            xaxis_title="X",
-            yaxis_title="Y",
-            zaxis_title="Z",
-            aspectmode="cube"
-        )
-    )
-
-    st.plotly_chart(fig, use_container_width=True)
-
-    # =================================
-    # 7. 고전적 반지름별 통과 빈도
-    # =================================
-
-    st.header("② 고전역학: 반지름별 통과 빈도")
-
-    classical_r = np.linalg.norm(points, axis=1)
-
-    radial_bins = np.linspace(0, run_R, 51)
-
-    counts, edges = np.histogram(
-        classical_r,
-        bins=radial_bins
-    )
-
-    dr = edges[1] - edges[0]
-
-    classical_distribution = (
-        counts / (counts.sum() * dr)
-    )
-
-    radial_centers = (
-        edges[:-1] + edges[1:]
-    ) / 2
-
-    # =================================
-    # 8. 양자역학적 확률 밀도
-    # =================================
-
-    st.header("③ 양자역학: 전자의 확률 분포")
-
-    r, psi, density, radial_probability = quantum_state(
-        run_R, n
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        st.subheader("파동함수")
-
-        wave_fig = go.Figure()
-
-        wave_fig.add_trace(go.Scatter(
-            x=r,
-            y=psi,
-            mode="lines",
-            name="파동함수"
-        ))
-
-        wave_fig.update_layout(
-            xaxis_title="중심으로부터의 거리 r",
-            yaxis_title="파동함수 ψ",
-            height=400
-        )
-
-        st.plotly_chart(
-            wave_fig,
-            use_container_width=True
-        )
-
-    with col2:
-
-        st.subheader("확률 밀도")
-
-        density_fig = go.Figure()
-
-        density_fig.add_trace(go.Scatter(
-            x=r,
-            y=density,
-            mode="lines",
-            name="확률 밀도"
-        ))
-
-        density_fig.update_layout(
-            xaxis_title="중심으로부터의 거리 r",
-            yaxis_title="|ψ|²",
-            height=400
-        )
-
-        st.plotly_chart(
-            density_fig,
-            use_container_width=True
-        )
-
-    # =================================
-    # 9. 3차원 확률 분포 단면
-    # =================================
-
-    st.subheader("구형 공간의 확률 밀도 단면")
-
-    axis = np.linspace(-run_R, run_R, 100)
-
-    X, Y = np.meshgrid(axis, axis)
-
-    radius_grid = np.sqrt(X**2 + Y**2)
-
-    A = 1 / np.sqrt(2 * np.pi * run_R)
-
-    psi_grid = np.zeros_like(radius_grid)
-
-    mask = radius_grid > 1e-10
-
-    psi_grid[~mask] = A * n * np.pi / run_R
-
-    psi_grid[mask] = (
-        A * np.sin(
-            n * np.pi * radius_grid[mask] / run_R
-        ) / radius_grid[mask]
-    )
-
-    density_grid = psi_grid**2
-
-    density_grid[radius_grid > run_R] = np.nan
-
-    quantum_fig = go.Figure(
-        data=go.Heatmap(
-            x=axis,
-            y=axis,
-            z=density_grid,
-            colorscale="Viridis",
-            colorbar=dict(title="확률 밀도")
-        )
-    )
-
-    quantum_fig.update_layout(
-        xaxis_title="X",
-        yaxis_title="Y",
-        yaxis=dict(
-            scaleanchor="x",
-            scaleratio=1
-        ),
-        height=550
-    )
-
-    st.plotly_chart(
-        quantum_fig,
-        use_container_width=True
-    )
-
-    # =================================
-    # 10. 고전역학과 양자역학 비교
-    # =================================
-
-    st.header("④ 고전역학과 양자역학 비교")
-
-    comparison = go.Figure()
-
-    comparison.add_trace(go.Scatter(
-        x=radial_centers,
-        y=classical_distribution,
-        mode="lines",
-        name="고전적 통과 빈도"
-    ))
-
-    comparison.add_trace(go.Scatter(
-        x=r,
-        y=radial_probability,
-        mode="lines",
-        name="양자역학적 반지름별 확률"
-    ))
-
-    comparison.update_layout(
-        title="반지름에 따른 입자 분포 비교",
-        xaxis_title="중심으로부터의 거리 r",
-        yaxis_title="반지름별 확률 분포",
-        height=500
-    )
-
-    st.plotly_chart(
-        comparison,
-        use_container_width=True
-    )
-
-    # =================================
-    # 11. 에너지 계산
-    # =================================
-
-    st.header("⑤ 양자 상태의 에너지")
-
-    st.write(
-        "구형 무한 퍼텐셜 우물의 구면대칭 상태에서 "
-        "에너지 고유값은 다음과 같습니다."
-    )
-
-    st.latex(
-        r"E_n = \frac{\hbar^2 n^2 \pi^2}{2mR^2}"
-    )
-
-    st.metric(
-        "에너지 비율 (Eₙ / E₁)",
-        f"{n**2}"
-    )
-
-    st.info(
-        "현재 양자역학 계산은 구형 무한 퍼텐셜 우물의 "
-        "구면대칭 상태(l=0)에 대한 해석적 해입니다. "
-        "고전적 통과 빈도와 양자 확률은 서로 다른 물리량입니다."
-    )
-
-else:
-
-    st.info(
-        "왼쪽에서 조건을 설정하고 시뮬레이션 실행을 눌러 주세요."
-    )
+st.divider()
+
+# -----------------------------
+# 2. 파동함수 그래프
+# -----------------------------
+st.header("2. 파동함수")
+
+fig1 = go.Figure()
+
+fig1.add_trace(go.Scatter(
+    x=r,
+    y=psi,
+    mode="lines",
+    name="ψ(r)",
+    line=dict(width=3)
+))
+
+fig1.add_hline(y=0, line_dash="dash")
+
+fig1.update_layout(
+    title="전자 파동함수 ψ(r)",
+    xaxis_title="반지름 r",
+    yaxis_title="파동함수 ψ(r)",
+    template="plotly_white"
+)
+
+st.plotly_chart(fig1, use_container_width=True)
+
+st.caption(
+    "파동함수는 전자의 양자 상태를 나타내는 수학적 함수입니다. "
+    "파동함수 자체가 확률을 의미하는 것은 아닙니다."
+)
+
+# -----------------------------
+# 3. 확률 밀도 그래프
+# -----------------------------
+st.header("3. 위치별 확률 밀도")
+
+fig2 = go.Figure()
+
+fig2.add_trace(go.Scatter(
+    x=r,
+    y=density,
+    mode="lines",
+    fill="tozeroy",
+    name="|ψ(r)|²",
+    line=dict(width=3)
+))
+
+fig2.update_layout(
+    title="위치별 확률 밀도 |ψ(r)|²",
+    xaxis_title="반지름 r",
+    yaxis_title="확률 밀도",
+    template="plotly_white"
+)
+
+st.plotly_chart(fig2, use_container_width=True)
+
+st.caption(
+    "확률 밀도는 특정 위치 근처에서 전자를 발견할 가능성이 "
+    "얼마나 큰지를 나타냅니다."
+)
+
+# -----------------------------
+# 4. 반지름별 확률 분포
+# -----------------------------
+st.header("4. 반지름별 확률 분포")
+
+fig3 = go.Figure()
+
+fig3.add_trace(go.Scatter(
+    x=r,
+    y=radial_probability,
+    mode="lines",
+    fill="tozeroy",
+    name="P(r)",
+    line=dict(width=3)
+))
+
+fig3.update_layout(
+    title="반지름별 확률 분포 4πr²|ψ(r)|²",
+    xaxis_title="반지름 r",
+    yaxis_title="반지름별 확률 밀도",
+    template="plotly_white"
+)
+
+st.plotly_chart(fig3, use_container_width=True)
+
+st.caption(
+    "반지름별 확률 분포는 중심으로부터 r만큼 떨어진 "
+    "구형 껍질에서 전자를 발견할 확률을 나타냅니다."
+)
+
+# -----------------------------
+# 5. 2차원 확률 밀도 단면
+# -----------------------------
+st.header("5. 2차원 확률 밀도 단면")
+
+grid_size = 120
+
+x = np.linspace(-R, R, grid_size)
+y = np.linspace(-R, R, grid_size)
+
+X, Y = np.meshgrid(x, y)
+radial_distance = np.sqrt(X**2 + Y**2)
+
+density_2d = wavefunction(
+    np.clip(radial_distance, 0, R)
+) ** 2
+
+density_2d[radial_distance > R] = np.nan
+
+fig4 = go.Figure(data=go.Heatmap(
+    x=x,
+    y=y,
+    z=density_2d,
+    colorscale="Viridis",
+    colorbar=dict(title="확률 밀도")
+))
+
+fig4.update_layout(
+    title="구형 공간의 XY 단면",
+    xaxis_title="x",
+    yaxis_title="y",
+    yaxis=dict(scaleanchor="x", scaleratio=1),
+    template="plotly_white"
+)
+
+st.plotly_chart(fig4, use_container_width=True)
+
+st.caption(
+    "구형 공간을 가운데에서 잘랐을 때 나타나는 "
+    "확률 밀도 분포입니다."
+)
+
+# -----------------------------
+# 6. 3차원 확률 밀도
+# -----------------------------
+st.header("6. 3차원 확률 밀도")
+
+grid_3d = 35
+
+axis = np.linspace(-R, R, grid_3d)
+
+X3, Y3, Z3 = np.meshgrid(
+    axis, axis, axis, indexing="ij"
+)
+
+distance_3d = np.sqrt(X3**2 + Y3**2 + Z3**2)
+
+density_3d = wavefunction(
+    np.clip(distance_3d, 0, R)
+) ** 2
+
+density_3d[distance_3d > R] = 0
+
+fig5 = go.Figure(data=go.Isosurface(
+    x=X3.flatten(),
+    y=Y3.flatten(),
+    z=Z3.flatten(),
+    value=density_3d.flatten(),
+    isomin=float(np.max(density_3d) * 0.08),
+    isomax=float(np.max(density_3d) * 0.8),
+    surface_count=4,
+    colorscale="Viridis",
+    opacity=0.5,
+    caps=dict(
+        x_show=False,
+        y_show=False,
+        z_show=False
+    ),
+    colorbar=dict(title="확률 밀도")
+))
+
+fig5.update_layout(
+    title="3차원 전자 확률 밀도 분포",
+    scene=dict(
+        xaxis_title="x",
+        yaxis_title="y",
+        zaxis_title="z",
+        aspectmode="cube"
+    ),
+    template="plotly_white"
+)
+
+st.plotly_chart(fig5, use_container_width=True)
+
+st.caption(
+    "확률 밀도가 같은 값을 갖는 공간의 표면을 나타냅니다. "
+    "표면이 전자의 실제 궤도를 뜻하는 것은 아닙니다."
+)
+
+# -----------------------------
+# 7. 양자 상태와 에너지
+# -----------------------------
+st.header("7. 양자 상태에 따른 에너지")
+
+states = np.arange(1, 6)
+energies = states**2
+
+fig6 = go.Figure()
+
+fig6.add_trace(go.Bar(
+    x=states,
+    y=energies,
+    text=energies,
+    textposition="outside",
+    name="Eₙ / E₁"
+))
+
+fig6.update_layout(
+    title="양자 상태에 따른 에너지 비율",
+    xaxis_title="양자 상태 n",
+    yaxis_title="에너지 비율 Eₙ / E₁",
+    xaxis=dict(
+        tickmode="array",
+        tickvals=states
+    ),
+    template="plotly_white"
+)
+
+st.plotly_chart(fig6, use_container_width=True)
+
+# -----------------------------
+# 8. 탐구 안내
+# -----------------------------
+st.divider()
+
+st.header("8. 탐구할 내용")
+
+st.markdown("""
+- 양자 상태 n이 커지면 파동함수는 어떻게 변할까?
+- 확률 밀도가 0이 되는 위치는 어디일까?
+- 전자를 발견할 가능성이 높은 영역은 어떻게 달라질까?
+- 양자 상태가 높아지면 에너지는 어떻게 변할까?
+""")
+
+st.success(
+    f"현재 n = {n} 상태의 에너지 비율은 "
+    f"E{n}/E1 = {n**2} 입니다."
+)
+
+st.markdown("""
+**물리학적 참고**
+
+이 시뮬레이터는 구형 무한 퍼텐셜 우물의
+구면대칭 상태(l=0)에 대한 해석적 해를 사용합니다.
+
+실제 전자의 모든 양자 상태나 외부 환경과의 상호작용을
+모두 구현한 모델은 아닙니다.
+""")
